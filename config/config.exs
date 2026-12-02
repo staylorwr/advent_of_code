@@ -2,7 +2,7 @@
 # and its dependencies with the aid of the Mix.Config module.
 import Config
 
-config :aoc, key: System.get_env("SESSION_KEY")
+config :aoc, key: System.get_env("AOC_SESSION")
 
 config :tesla, adapter: Tesla.Adapter.Mint, disable_deprecated_builder_warning: true
 
