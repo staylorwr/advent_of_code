@@ -1,6 +1,5 @@
 defmodule Aoc.Year2025.Day02.GiftShop do
   alias __MODULE__.Parser
-  require Integer
 
   defmodule Parser do
     def parse(input) do
