@@ -20,8 +20,15 @@ defmodule Aoc.Year2025.Day11.Reactor do
   end
 
   def part_2(input) do
-    input
-    |> Parser.parse()
+    graph = Parser.parse(input)
+
+    # In a DAG at most one visiting order is possible, so summing both orders
+    # (each a product of independent segment counts) counts every path once.
+    for [a, b] <- [["dac", "fft"], ["fft", "dac"]], reduce: 0 do
+      total ->
+        total +
+          count_paths(graph, "svr", a) * count_paths(graph, a, b) * count_paths(graph, b, "out")
+    end
   end
 
   @doc """
