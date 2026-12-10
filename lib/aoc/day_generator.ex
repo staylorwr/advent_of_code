@@ -22,27 +22,25 @@ defmodule Aoc.DayGenerator do
 
   @continue "Files exist for this problem.  Do you want to overwrite them?"
 
-  def handle_files_exist({day, year, body} = args) do
-    with false <- day_contains_part_two?(args),
-         true <- body_contains_part_two?(body) do
-      Mix.shell().info("Adding part two to the docs")
+  def handle_files_exist({_day, _year, body} = args) do
+    existing = read_day_file(args)
 
-      part_2 = part_2_docs_from_body(body)
+    cond do
+      not String.contains?(existing, "@moduledoc") ->
+        Mix.shell().info("Adding the puzzle to the docs")
+        write_day_file(args, add_moduledoc(existing, module_docs_from_body(body)))
+        false
 
-      new_body =
+      not String.contains?(existing, "## --- Part Two ---") and body_contains_part_two?(body) ->
+        Mix.shell().info("Adding part two to the docs")
+        write_day_file(args, find_and_append_moduledocs(existing, part_2_docs_from_body(body)))
+        false
+
+      Mix.shell().yes?(@continue) ->
         args
-        |> read_day_file()
-        |> find_and_append_moduledocs(part_2)
 
-      write_day_file(args, new_body)
-
-      false
-    else
-      _ ->
-        case Mix.shell().yes?(@continue) do
-          true -> {day, year, body}
-          false -> false
-        end
+      true ->
+        false
     end
   end
 
@@ -58,12 +56,6 @@ defmodule Aoc.DayGenerator do
     title = title_from_body(body)
     file_name = title |> String.replace(" ", "_") |> String.downcase()
     File.write!("#{file_folder(day, year)}/#{file_name}.ex", content)
-  end
-
-  defp day_contains_part_two?(args) do
-    args
-    |> read_day_file()
-    |> String.contains?("## --- Part Two ---")
   end
 
   defp body_contains_part_two?(body) do
@@ -168,43 +160,32 @@ defmodule Aoc.DayGenerator do
   def module_docs_from_body(body) do
     body
     |> Floki.parse_document!()
-    |> Floki.find("article")
+    |> Floki.find("article.day-desc")
     |> document_to_markdown()
   end
 
   def part_2_docs_from_body(body) do
-    [_part_1, part_2] = Floki.find(body, "article")
+    [_part_1, part_2 | _] = body |> Floki.parse_document!() |> Floki.find("article.day-desc")
     document_to_markdown([part_2])
   end
 
-  defp document_to_markdown(doc) do
-    doc
-    |> Enum.map(&to_markdown/1)
-    |> Enum.join("\n")
-    |> String.replace("\n", "\n  ")
-    |> String.replace_prefix("##", "  ##")
+  # Markdown for the articles, indented to sit inside a module's @moduledoc.
+  defp document_to_markdown(articles) do
+    articles
+    |> Aoc.DayGenerator.Markdown.from_articles()
+    |> String.split("\n")
+    |> Enum.map_join("\n", fn
+      "" -> ""
+      line -> "  " <> line
+    end)
   end
 
-  defp to_markdown({element, _attrs, [content]}) when is_bitstring(content) do
-    partial_to_markdown(element, content)
-  end
-
-  defp to_markdown(content) when is_bitstring(content), do: content
-
-  defp to_markdown({element, _attrs, content}) do
-    inner_markdown = Enum.map(content, &to_markdown/1) |> Enum.join()
-    partial_to_markdown(element, inner_markdown)
-  end
-
-  defp partial_to_markdown(element, content) do
-    case element do
-      "h2" -> "## #{content} \n\n"
-      "em" -> "*#{content}*"
-      "code" -> "`#{content}`"
-      "p" -> "#{Aoc.WordWrap.paragraph(content, 80)} \n\n"
-      "li" -> "- #{Aoc.WordWrap.paragraph(content, 80)} \n"
-      _ -> content
-    end
+  @doc """
+  Puts a `@moduledoc` holding `docs` at the top of the module in `body`.
+  """
+  def add_moduledoc(body, docs) do
+    [defmodule_line, rest] = String.split(body, "\n", parts: 2)
+    defmodule_line <> "\n  @moduledoc ~S\"\"\"\n" <> docs <> "\n  \"\"\"\n\n" <> rest
   end
 
   defp get_input(day, year) do
@@ -212,11 +193,11 @@ defmodule Aoc.DayGenerator do
     resp
   end
 
+  @doc """
+  Appends `docs` to the end of the first `@moduledoc` in `body`.
+  """
   def find_and_append_moduledocs(body, docs) do
-    [{first, _length} | _] = Regex.run(~r/  """\n/, body, return: :index)
-
-    {part_1, part_2} = String.split_at(body, first - 14)
-
-    part_1 <> "\n" <> String.slice(docs, 0..-3//1) <> part_2
+    [head, tail] = String.split(body, ~r/\n  """\n/, parts: 2)
+    head <> "\n\n" <> String.trim_leading(docs, "\n") <> "\n  \"\"\"\n" <> tail
   end
 end

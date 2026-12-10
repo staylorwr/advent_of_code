@@ -1,4 +1,8 @@
 defmodule Aoc.Year<%= year %>.Day<%= day %>.<%= title %> do
+  @moduledoc ~S"""
+<%= module_documentation %>
+  """
+
   alias __MODULE__.Parser
 
   defmodule Parser do

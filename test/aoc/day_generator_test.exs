@@ -1,7 +1,9 @@
 defmodule Aoc.DayGeneratorTest do
   use ExUnit.Case
+  doctest Aoc.DayGenerator.Markdown, import: true
 
   alias Aoc.DayGenerator
+  alias Aoc.DayGenerator.Markdown
 
   describe "title_from_body/1" do
     test "returns the title" do
@@ -16,11 +18,62 @@ defmodule Aoc.DayGeneratorTest do
     end
   end
 
+  describe "part_2_docs_from_body/1" do
+    test "returns only part two, indented for a moduledoc" do
+      result = full_day_html() |> DayGenerator.part_2_docs_from_body()
+      assert result =~ ~r/\A  ## --- Part Two ---\n\n  For added security/
+      refute result =~ "Day 4"
+    end
+  end
+
+  describe "add_moduledoc/2" do
+    test "puts the docs at the top of the module" do
+      result = DayGenerator.add_moduledoc("defmodule Foo do\n  def x, do: 1\nend\n", "  ## Hi")
+
+      assert result ==
+               "defmodule Foo do\n  @moduledoc ~S\"\"\"\n  ## Hi\n  \"\"\"\n\n  def x, do: 1\nend\n"
+
+      assert {:module, _, _, _} =
+               result |> Code.string_to_quoted!() |> Code.eval_quoted() |> elem(0)
+    end
+  end
+
+  describe "Markdown.from_html/1" do
+    test "keeps preformatted blocks verbatim, dropping their emphasis" do
+      html =
+        ~s(<article class="day-desc"><pre><code>#<em>@</em>.#\n#..S#\n</code></pre></article>)
+
+      assert Markdown.from_html(html) == "```\n#@.#\n#..S#\n```"
+    end
+
+    test "points relative links at the site" do
+      html =
+        ~s(<article class="day-desc"><p>See <a href="/2019/day/18">Neptune</a>.</p></article>)
+
+      assert Markdown.from_html(html) == "See [Neptune](https://adventofcode.com/2019/day/18)."
+    end
+
+    test "renders lists, wrapping items under their marker" do
+      html =
+        ~s(<article class="day-desc"><ul>\n<li><code>a b</code> is valid.</li>\n<li>#{String.duplicate("word ", 20)}</li>\n</ul></article>)
+
+      assert Markdown.from_html(html) ==
+               "- `a b` is valid.\n- " <>
+                 String.duplicate("word ", 14) <>
+                 "word\n  " <> String.trim(String.duplicate("word ", 5))
+    end
+
+    test "renders emphasised answers as emphasised code" do
+      html = ~s(<article class="day-desc"><p>It is <code><em>28</em></code>.</p></article>)
+      assert Markdown.from_html(html) == "It is *`28`*."
+    end
+  end
+
   describe "find_and_append_moduledocs/2" do
     test "appends the string to the moduledocs" do
       result = DayGenerator.find_and_append_moduledocs(simple_docs(), "\n  ## Test")
 
-      assert result =~ "## Te"
+      assert result =~ "This should be appended\n\n\n  ## Test\n  \"\"\"\n\n  @doc"
     end
   end
 
